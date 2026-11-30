@@ -6,8 +6,18 @@ import {createHash} from 'node:crypto';
 import tinyRelease from './scripts/tiny-release.json' with {type:'json'};
 const processingBanner='/*! Local Document Preprocessor: generated, bundled and minified application code; not unmodified upstream sources. Third-party notices: /licenses/index.html */';
 
+const webPageApi = {
+  name: 'web-page-api',
+  configureServer({ middlewares }: import('vite').ViteDevServer) {
+    middlewares.use('/api/web-page', async (req, res) => {
+      const { default: webPage } = await import('./server/web-page.mjs');
+      await webPage(req, res);
+    });
+  },
+};
+
 export default defineConfig(({ mode }) => ({
-  plugins: [react(),{name:'verify-fixed-tiny',buildStart(){
+  plugins: [react(),webPageApi,{name:'verify-fixed-tiny',buildStart(){
     const bytes=readFileSync(new URL('./node_modules/@mermaid-js/tiny/dist/mermaid.tiny.js',import.meta.url));
     const pkg=JSON.parse(readFileSync(new URL('./node_modules/@mermaid-js/tiny/package.json',import.meta.url),'utf8'));
     if(pkg.name!==tinyRelease.name||pkg.version!==tinyRelease.version||bytes.length!==tinyRelease.bundleBytes||createHash('sha256').update(bytes).digest('hex')!==tinyRelease.bundleSha256)throw Error('fixed Tiny runtime mismatch');
@@ -16,7 +26,7 @@ export default defineConfig(({ mode }) => ({
   // occupy the development file watcher. Tiny is a finished URL asset.
   // Prebundle the lazy worker's parsers before first file input, so discovery
   // does not reload the page and discard that in-memory input.
-  optimizeDeps: {entries:['index.html'],include:['jsonc-parser','unified','remark-parse','remark-gfm'],exclude:['@mermaid-js/tiny']},
+  optimizeDeps: {entries:['index.html'],include:['jsonc-parser','unified','remark-parse','remark-gfm','@embedpdf/pdfium','@firecrawl/anydoc-wasm','fflate','pdf-lib'],exclude:['@mermaid-js/tiny']},
   server: {watch:{ignored:['**/tmp/**','**/experiments/**']}},
   resolve: {
     // The package exposes a DOM decoder under the generic browser condition

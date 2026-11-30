@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import App from './App';
 import * as pwa from './pwa/client';
@@ -21,7 +21,7 @@ describe('App initial workspace', () => {
     render(<App />);
 
     const title = screen.getByRole('heading', { name: 'Local Document Preprocessor' });
-    const privacyBadge = screen.getByLabelText('端末内で処理');
+    const privacyBadge = screen.getByLabelText('ファイルは端末内で処理');
     expect(title).toBeInTheDocument();
     expect(title.parentElement).toHaveClass('hero-title-row');
     expect(title.parentElement).toContainElement(privacyBadge);
@@ -39,5 +39,59 @@ describe('App initial workspace', () => {
     expect(
       screen.queryByRole('heading', { name: '変換後は必ず原本と照合してください' }),
     ).not.toBeInTheDocument();
+  });
+});
+
+// 機能: 抽出成功と空結果。非機能: URL取込だけが通信する。
+// データ: 送信URLと抽出本文。UI: 入力方法切替後もURLと結果を保持する。
+describe('Web page input', () => {
+  it('retains the URL and extracted result across input mode changes', async () => {
+    const fetch = vi.fn(async () => new Response(JSON.stringify({
+      title: '抽出した記事',
+      markdown: '## 本文\n\n変換結果です。',
+    })));
+    vi.stubGlobal('fetch', fetch);
+    try {
+      render(<App />);
+      const modes = within(screen.getByRole('group', { name: '入力方法' }));
+      const file = modes.getByRole('button', { name: 'ファイル' });
+      const web = modes.getByRole('button', { name: 'Webページ' });
+      expect(fetch).not.toHaveBeenCalled();
+
+      fireEvent.click(web);
+      const url = screen.getByLabelText('WebページURL');
+      fireEvent.change(url, { target: { value: 'https://example.com/article#heading' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Markdownに変換' }));
+      await screen.findByRole('heading', { name: '抽出した記事' });
+      expect(fetch).toHaveBeenCalledWith('/api/web-page', expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ url: 'https://example.com/article' }),
+      }));
+
+      fireEvent.click(file);
+      expect(screen.queryByRole('heading', { name: '抽出した記事' })).not.toBeInTheDocument();
+      fireEvent.click(web);
+      expect(url).toHaveValue('https://example.com/article#heading');
+      expect(screen.getByRole('heading', { name: '抽出した記事' })).toBeInTheDocument();
+      expect(fetch).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('displays an extraction error without rendering an exportable result', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(
+      JSON.stringify({ error: 'emptyPage' }), { status: 422 },
+    )));
+    try {
+      render(<App />);
+      fireEvent.click(screen.getByRole('button', { name: 'Webページ' }));
+      fireEvent.change(screen.getByLabelText('WebページURL'), { target: { value: 'https://example.com/' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Markdownに変換' }));
+      expect(await screen.findByText('ページは取得できましたが、本文を抽出できませんでした。')).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Markdown をダウンロード' })).not.toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

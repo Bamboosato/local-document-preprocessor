@@ -176,6 +176,8 @@ h1 {
 }
 
 .hero-badges {
+  flex-wrap: wrap;
+  max-width: 100%;
   display: flex;
   align-items: stretch;
   gap: 6px;
@@ -1160,3 +1162,41 @@ h1 {
 .json-tree-row button{margin:0;min-width:44px;flex-shrink:0}.json-tree-row input{flex-shrink:0}.json-toggle-space{width:44px;flex-shrink:0}
 .json-full-pointer,.json-full-name{white-space:pre-wrap;overflow-wrap:anywhere;max-height:140px;overflow:auto}.json-detail-source{white-space:pre;overflow:auto;max-height:260px}.json-detail-children{overflow-wrap:anywhere;max-height:220px;overflow:auto}.json-style-choice p{margin:4px 0 12px}
 @media(max-width:700px){.json-selection-columns{grid-template-columns:1fr}.json-virtual-tree{height:288px}}
+
+.input-modes {
+  margin-bottom: 16px;
+}
+
+.input-modes button[aria-pressed="true"] {
+  border-bottom-color: var(--green);
+  color: var(--green-dark);
+}
+
+.web-page-form {
+  display: grid;
+  gap: 12px;
+  max-width: 44rem;
+}
+
+.web-page-form input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+}
+
+.web-page-form p {
+  margin: 0;
+}
+
+.web-page-form .primary-button {
+  justify-self: start;
+}
+
+@media (max-width: 440px) {
+  .web-page-form .primary-button {
+    width: 100%;
+  }
+}

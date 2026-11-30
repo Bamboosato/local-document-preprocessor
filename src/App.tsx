@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ResultCard } from './components/ResultCard';
+import { WebPageInput } from './components/WebPageInput';
 import { defaultOptions } from './converter/defaultOptions';
 import {PwaStatus,usePwaState} from './components/PwaStatus';
 import { SelectionDialog } from './components/SelectionDialog';
@@ -89,6 +90,8 @@ export default function App() {
   const updatePreparing = pwa.phase === 'updating';
   const showPwaSpinner = pwa.phase === 'preparing' || updatePreparing;
   const offlineBadgeText = pwaBadgeLabels[pwa.phase] ?? 'オフライン未確認';
+  const [inputMode, setInputMode] = useState<'file' | 'web'>('file');
+  const [webBusy, setWebBusy] = useState(false);
   const [items, setItems] = useState<QueueItem[]>([]);
   const [isConverting, setIsConverting] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -344,7 +347,7 @@ export default function App() {
           <div className="hero-title-row">
             <h1>Local Document Preprocessor</h1>
             <div className="hero-badges">
-              <div className="privacy-badge" aria-label="端末内で処理">
+              <div className="privacy-badge" aria-label="ファイルは端末内で処理">
                 <svg
                   className="privacy-badge-icon"
                   aria-hidden="true"
@@ -358,7 +361,7 @@ export default function App() {
                   <path d="M12 3 19 6v5c0 4.6-3 8.3-7 10-4-1.7-7-5.4-7-10V6l7-3Z" />
                   <path d="m9.5 12 1.6 1.6 3.5-3.5" />
                 </svg>
-                端末内で処理
+                ファイルは端末内で処理
               </div>
               <span className={`offline-badge${updatePreparing || updateReady ? ' offline-badge--update' : ''}`}>
                 {showPwaSpinner && <span className="offline-badge-spinner" aria-hidden="true" />}
@@ -376,6 +379,11 @@ export default function App() {
       </header>
 
       <main>
+        <div className="tabs input-modes" role="group" aria-label="入力方法">
+          <button type="button" aria-pressed={inputMode === 'file'} aria-controls="file-workspace" onClick={() => setInputMode('file')}>ファイル</button>
+          <button type="button" aria-pressed={inputMode === 'web'} aria-controls="web-workspace" onClick={() => setInputMode('web')}>Webページ</button>
+        </div>
+        <div id="file-workspace" className="input-workspace" hidden={inputMode !== 'file'}>
         <section className="workspace" aria-labelledby="input-title">
           <div className="section-heading">
             <div>
@@ -428,7 +436,6 @@ export default function App() {
             </li>
           </ul>
           <p className="selection-notice" role="alert">{selectionNotice}</p>
-          <PwaStatus busy={isInspecting||isConverting||Boolean(dialogItemId)}/>
 
           {items.length > 0 && (
             <div className="queue-panel" aria-labelledby="queue-title">
@@ -573,6 +580,11 @@ export default function App() {
             </div>
           </section>
         )}
+        </div>
+        <div id="web-workspace" className="input-workspace" hidden={inputMode !== 'web'}>
+          <WebPageInput onBusyChange={setWebBusy} />
+        </div>
+        <PwaStatus busy={isInspecting || isConverting || webBusy || Boolean(dialogItemId)} />
       </main>
       <footer className="app-footer">
         <a href="?page=about" target="_blank" rel="noopener noreferrer">
@@ -584,12 +596,12 @@ export default function App() {
           <span className="app-footer-link-label">ライセンス</span>
         </a>
       </footer>
-      {dialogItem && dialogItem.inspection.json && dialogItem.file && <JsonSelectionDialog
+      {inputMode === 'file' && dialogItem && dialogItem.inspection.json && dialogItem.file && <JsonSelectionDialog
         key={dialogItem.id} file={dialogItem.file} client={jsonClient()} settings={dialogItem.options?.json}
         onCancel={()=>setDialogItemId(undefined)}
         onConfirm={settings=>{setItems(current=>current.map(item=>item.id===dialogItem.id?{...item,settingsVersion:(item.settingsVersion??0)+1,options:{insertPageBreaks:false,json:settings},status:'queued',result:undefined,errorCode:undefined}:item));setDialogItemId(undefined);}}
       />}
-      {dialogItem && !dialogItem.inspection.json && (
+      {inputMode === 'file' && dialogItem && !dialogItem.inspection.json && (
         <SelectionDialog
           key={dialogItem.id}
           fileName={dialogItem.name}
