@@ -70,7 +70,7 @@ export interface ConversionQuality {
   reviewRequired: true;
   disposition: ConversionDisposition;
   safeToExport: boolean;
-  extractionSource: 'anydoc' | 'pdfium_fallback' | 'json';
+  extractionSource: 'anydoc' | 'pdfium_fallback' | 'json' | 'defuddle';
   outputCharacterCount: number;
   pageCount?: number;
   pagesWithoutText?: number;

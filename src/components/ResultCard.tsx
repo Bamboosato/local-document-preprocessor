@@ -15,7 +15,7 @@ import {JsonTablePreview} from './JsonTablePreview';
 interface ResultCardProps {
   id: string;
   fileName: string;
-  originalUpdatedAt: number;
+  originalUpdatedAt?: number;
   result: ConversionResult;
 }
 
@@ -56,11 +56,11 @@ export function ResultCard({ id, fileName, originalUpdatedAt, result }: ResultCa
   const handleDownload = () => {
     if (!result.quality.safeToExport || liveResult.current!==result) return;
     const isMarkdown = activeOutput === 'markdown';
-    const downloadContent = isMarkdown
+    const downloadContent = isMarkdown && originalUpdatedAt !== undefined
       ? markdownDownloadContent(text, fileName, originalUpdatedAt)
       : text;
     downloadText(
-      outputFileName(fileName, isMarkdown ? '.md' : '.txt'),
+      outputFileName(originalUpdatedAt === undefined ? `${fileName}.html` : fileName, isMarkdown ? '.md' : '.txt'),
       downloadContent,
       isMarkdown ? 'text/markdown' : 'text/plain',
     );
