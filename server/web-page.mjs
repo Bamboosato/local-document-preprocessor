@@ -4,6 +4,7 @@ import { isIP } from 'node:net';
 import ipaddr from 'ipaddr.js';
 import sniffEncoding from 'html-encoding-sniffer';
 import { Defuddle } from 'defuddle/node';
+import { parseHTML } from 'linkedom';
 
 const maxUrlLength = 4096;
 const maxPageBytes = 1024 * 1024;
@@ -94,7 +95,12 @@ async function extractPage(url, signal) {
     const charset = /;\s*charset\s*=\s*["']?([^;"'\s]+)/iu.exec(page.contentType)?.[1];
     const encoding = sniffEncoding(page.html, { transportLayerEncodingLabel: charset, defaultEncoding: 'UTF-8' });
     const html = new TextDecoder(encoding).decode(page.html);
-    const result = await Defuddle(html, url.href, {
+    // Use the ESM entrypoint rather than Defuddle's CommonJS HTML-string adapter.
+    const { document } = parseHTML(html);
+    document.styleSheets ??= [];
+    document.defaultView.getComputedStyle ??= () => ({ display: '' });
+    document.URL = url.href;
+    const result = await Defuddle(document, url.href, {
       markdown: true,
       removeImages: true,
       useAsync: false,
