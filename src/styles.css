@@ -176,6 +176,8 @@ h1 {
 }
 
 .hero-badges {
+  flex-wrap: wrap;
+  max-width: 100%;
   display: flex;
   align-items: stretch;
   gap: 6px;
