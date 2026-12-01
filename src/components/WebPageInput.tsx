@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { ConversionResult } from '../converter/contracts';
 import { markdownToPlainText } from '../plainText/markdownToPlainText';
+import type { WebSource } from '../web/sourceMetadata';
 import { ResultCard } from './ResultCard';
 
 const errors: Record<string, string> = {
@@ -15,10 +16,12 @@ const errors: Record<string, string> = {
 interface WebResult {
   title: string;
   conversion: ConversionResult;
+  source?: WebSource;
 }
 
 export function WebPageInput({ onBusyChange }: { onBusyChange: (busy: boolean) => void }) {
   const [url, setUrl] = useState('');
+  const [includeQuery, setIncludeQuery] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<WebResult>();
@@ -46,7 +49,7 @@ export function WebPageInput({ onBusyChange }: { onBusyChange: (busy: boolean) =
       const response = await fetch('/api/web-page', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: pageUrl.href }),
+        body: JSON.stringify({ url: pageUrl.href, ...(includeQuery && { includeQuery }) }),
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
       });
       const payload = await response.json();
@@ -60,6 +63,7 @@ export function WebPageInput({ onBusyChange }: { onBusyChange: (busy: boolean) =
       const plainText = markdownToPlainText(payload.markdown);
       setResult({
         title: payload.title,
+        source: typeof payload.source?.source_url === 'string' ? payload.source : undefined,
         conversion: {
           markdown: payload.markdown,
           plainText,
@@ -116,6 +120,13 @@ export function WebPageInput({ onBusyChange }: { onBusyChange: (busy: boolean) =
           <p id="web-page-privacy">
             ログイン不要の公開HTTPSページが対象です。入力したURLはページ取得のためLDPのサーバーに送信されます。
           </p>
+          <details>
+            <summary>出典URLの保存設定</summary>
+            <label className="source-checkbox">
+              <input type="checkbox" checked={includeQuery} disabled={busy} onChange={(event) => setIncludeQuery(event.target.checked)} />
+              出典URLにクエリ文字列を含める
+            </label>
+          </details>
           <button className="primary-button" type="submit" disabled={busy}>Markdownに変換</button>
           {busy && <p role="status">ページを取得して本文を抽出しています。</p>}
           {error && <p className="selection-notice" role="alert">{error}</p>}
@@ -124,7 +135,7 @@ export function WebPageInput({ onBusyChange }: { onBusyChange: (busy: boolean) =
       {result && (
         <section className="results" aria-labelledby="web-results-title">
           <div className="section-heading"><h2 id="web-results-title">結果を確認</h2></div>
-          <ResultCard id="web-page" fileName={result.title} result={result.conversion} />
+          <ResultCard id="web-page" fileName={result.title} result={result.conversion} webSource={result.source} />
         </section>
       )}
     </>

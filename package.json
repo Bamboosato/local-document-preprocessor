@@ -10,7 +10,7 @@
     "postbuild": "node scripts/copy-third-party-licenses.mjs && node scripts/build-pwa-manifest.mjs",
     "preview": "vite preview",
     "test": "npm run test:unit",
-    "test:unit": "vitest run",
+    "test:unit": "vitest run && node --test scripts/web-source.test.mjs",
     "test:pwa": "node --test scripts/pwa.test.mjs",
     "test:unit:watch": "vitest",
     "test:e2e": "playwright test",

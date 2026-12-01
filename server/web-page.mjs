@@ -5,6 +5,7 @@ import ipaddr from 'ipaddr.js';
 import sniffEncoding from 'html-encoding-sniffer';
 import { Defuddle } from 'defuddle/node';
 import { parseHTML } from 'linkedom';
+import { buildWebSource } from './web-source.mjs';
 
 const maxUrlLength = 4096;
 const maxPageBytes = 1024 * 1024;
@@ -85,13 +86,15 @@ function requestPage(url, signal) {
   });
 }
 
-async function extractPage(url, signal) {
+async function extractPage(requestedUrl, signal, includeQuery) {
+  let url = requestedUrl;
   for (let hop = 0; hop <= 3; hop += 1) {
     const page = await requestPage(url, signal);
     if (page.location) {
       url = publicUrl(page.location, url);
       continue;
     }
+    const retrievedAt = new Date().toISOString();
     const charset = /;\s*charset\s*=\s*["']?([^;"'\s]+)/iu.exec(page.contentType)?.[1];
     const encoding = sniffEncoding(page.html, { transportLayerEncodingLabel: charset, defaultEncoding: 'UTF-8' });
     const html = new TextDecoder(encoding).decode(page.html);
@@ -100,6 +103,8 @@ async function extractPage(url, signal) {
     document.styleSheets ??= [];
     document.defaultView.getComputedStyle ??= () => ({ display: '' });
     document.URL = url.href;
+    const canonical = document.querySelector('head link[rel~="canonical" i]')?.getAttribute('href')?.trim();
+    const modified = document.querySelector('head meta[property="article:modified_time"]')?.getAttribute('content');
     const result = await Defuddle(document, url.href, {
       markdown: true,
       removeImages: true,
@@ -109,24 +114,26 @@ async function extractPage(url, signal) {
     const markdown = result.content.trim();
     if (!markdown) throw new PageError(422, 'emptyPage');
     if (Buffer.byteLength(markdown) > maxPageBytes) throw new PageError(413, 'pageTooLarge');
-    return { title: result.title?.trim().slice(0, 160) || url.hostname, markdown };
+    const title = result.title?.trim().slice(0, 160) || url.hostname;
+    const source = buildWebSource(result, { title, requestedUrl, finalUrl: url, canonical, modified, includeQuery, retrievedAt });
+    return { title, markdown, source };
   }
   throw new PageError(422, 'unsupportedPage');
 }
 
-async function readUrl(req) {
+async function readInput(req) {
   if (!/^application\/json(?:\s*;|$)/iu.test(req.headers['content-type'] ?? '')) {
     throw new PageError(400, 'invalidUrl');
   }
   // Vercel may supply a pre-parsed body. Vite forwards the request stream.
-  if (req.body !== undefined) return req.body?.url;
+  if (req.body !== undefined) return req.body;
   let body = '';
   for await (const chunk of req) {
     body += chunk.toString('utf8');
-    if (body.length > maxUrlLength * 3 + 32) throw new PageError(400, 'invalidUrl');
+    if (body.length > maxUrlLength * 6 + 64) throw new PageError(400, 'invalidUrl');
   }
   try {
-    return JSON.parse(body)?.url;
+    return JSON.parse(body);
   } catch {
     throw new PageError(400, 'invalidUrl');
   }
@@ -149,8 +156,9 @@ export default async function webPage(req, res) {
   res.once('close', abort);
   const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]);
   try {
-    const url = publicUrl(await readUrl(req));
-    send(200, await extractPage(url, signal));
+    const input = await readInput(req);
+    const url = publicUrl(input?.url);
+    send(200, await extractPage(url, signal, input.includeQuery === true));
   } catch (error) {
     if (res.destroyed) return;
     if (error instanceof PageError) send(error.status, { error: error.message });

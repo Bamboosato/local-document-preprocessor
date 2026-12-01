@@ -8,6 +8,7 @@ import {
   markdownDownloadContent,
   outputFileName,
 } from '../utils/files';
+import { markdownWithWebSource, sourceEntries, type WebSource } from '../web/sourceMetadata';
 import { MarkdownPreview } from './MarkdownPreview';
 import {JsonDiagram} from './JsonDiagram';
 import {JsonTablePreview} from './JsonTablePreview';
@@ -17,6 +18,7 @@ interface ResultCardProps {
   fileName: string;
   originalUpdatedAt?: number;
   result: ConversionResult;
+  webSource?: WebSource;
 }
 
 type OutputKind = 'markdown' | 'plainText';
@@ -33,12 +35,14 @@ const QUALITY_HEADINGS: Record<ConversionDisposition, string> = {
   failed: '変換結果の完全性を保証できません',
 };
 
-export function ResultCard({ id, fileName, originalUpdatedAt, result }: ResultCardProps) {
+export function ResultCard({ id, fileName, originalUpdatedAt, result, webSource }: ResultCardProps) {
   const liveResult=useRef<ConversionResult|undefined>(result);
   liveResult.current=result;
   useEffect(()=>{liveResult.current=result;return()=>{liveResult.current=undefined;};},[result]);
   const [activeOutput, setActiveOutput] = useState<OutputKind>('markdown');
+  const [includeSource, setIncludeSource] = useState(true);
   const [notice, setNotice] = useState('');
+  const showSource = activeOutput === 'markdown' && webSource;
   const text = activeOutput === 'markdown' ? result.markdown : result.plainText;
   const outputLabel = activeOutput === 'markdown' ? 'Markdown' : 'plain text';
   const plainPreview=useMemo(()=>result.detectedFormat==='JSON'?boundedTextPreview(result.plainText):{text:result.plainText,excerpt:false},[result]);
@@ -46,7 +50,7 @@ export function ResultCard({ id, fileName, originalUpdatedAt, result }: ResultCa
   const handleCopy = async () => {
     if (!result.quality.safeToExport || liveResult.current!==result) return;
     try {
-      await copyText(text);
+      await copyText(showSource && includeSource ? markdownWithWebSource(text, showSource) : text);
       if(liveResult.current===result)setNotice(`${outputLabel} をコピーしました。`);
     } catch {
       if(liveResult.current===result)setNotice('コピーできませんでした。ブラウザの権限を確認してください。');
@@ -56,9 +60,11 @@ export function ResultCard({ id, fileName, originalUpdatedAt, result }: ResultCa
   const handleDownload = () => {
     if (!result.quality.safeToExport || liveResult.current!==result) return;
     const isMarkdown = activeOutput === 'markdown';
-    const downloadContent = isMarkdown && originalUpdatedAt !== undefined
-      ? markdownDownloadContent(text, fileName, originalUpdatedAt)
-      : text;
+    let downloadContent = text;
+    if (showSource) downloadContent = markdownWithWebSource(text, showSource);
+    else if (isMarkdown && originalUpdatedAt !== undefined) {
+      downloadContent = markdownDownloadContent(text, fileName, originalUpdatedAt);
+    }
     downloadText(
       outputFileName(originalUpdatedAt === undefined ? `${fileName}.html` : fileName, isMarkdown ? '.md' : '.txt'),
       downloadContent,
@@ -134,10 +140,31 @@ export function ResultCard({ id, fileName, originalUpdatedAt, result }: ResultCa
             )}
           </div>
 
+          {showSource && (
+            <details className="web-source-details">
+              <summary>出典情報</summary>
+              <dl>
+                {sourceEntries(showSource).map(({ key, label, value }) => (
+                  <div key={key}>
+                    <dt>{label}</dt>
+                    <dd>{Array.isArray(value) ? value.join('、') : value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </details>
+          )}
           <div className="result-actions">
-            <button type="button" className="secondary-button" onClick={handleCopy}>
-              {outputLabel} をコピー
-            </button>
+            <div className="result-copy">
+              <button type="button" className="secondary-button" onClick={handleCopy}>
+                {outputLabel} をコピー
+              </button>
+              {showSource && (
+                <label className="source-checkbox">
+                  <input type="checkbox" checked={includeSource} onChange={(event) => setIncludeSource(event.target.checked)} />
+                  出典情報を含める
+                </label>
+              )}
+            </div>
             <button type="button" className="secondary-button" onClick={handleDownload}>
               {outputLabel} をダウンロード
             </button>
