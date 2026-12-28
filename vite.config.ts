@@ -1,9 +1,6 @@
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
-import {readFileSync} from 'node:fs';
-import {createHash} from 'node:crypto';
-import tinyRelease from './scripts/tiny-release.json' with {type:'json'};
 const processingBanner='/*! Local Document Preprocessor: generated, bundled and minified application code; not unmodified upstream sources. Third-party notices: /licenses/index.html */';
 
 const webPageApi = {
@@ -17,16 +14,9 @@ const webPageApi = {
 };
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(),webPageApi,{name:'verify-fixed-tiny',buildStart(){
-    const bytes=readFileSync(new URL('./node_modules/@mermaid-js/tiny/dist/mermaid.tiny.js',import.meta.url));
-    const pkg=JSON.parse(readFileSync(new URL('./node_modules/@mermaid-js/tiny/package.json',import.meta.url),'utf8'));
-    if(pkg.name!==tinyRelease.name||pkg.version!==tinyRelease.version||bytes.length!==tinyRelease.bundleBytes||createHash('sha256').update(bytes).digest('hex')!==tinyRelease.bundleSha256)throw Error('fixed Tiny runtime mismatch');
-  }}],
-  // Research snapshots and package stores must not become app entrypoints or
-  // occupy the development file watcher. Tiny is a finished URL asset.
-  // Prebundle the lazy worker's parsers before first file input, so discovery
-  // does not reload the page and discard that in-memory input.
-  optimizeDeps: {entries:['index.html'],include:['jsonc-parser','unified','remark-parse','remark-gfm','@embedpdf/pdfium','@firecrawl/anydoc-wasm','fflate','pdf-lib'],exclude:['@mermaid-js/tiny']},
+  plugins: [react(),webPageApi],
+  // Prebundle parser dependencies before first input to avoid a dev reload.
+  optimizeDeps: {entries:['index.html'],include:['jsonc-parser','unified','remark-parse','remark-gfm','@embedpdf/pdfium','@firecrawl/anydoc-wasm','fflate','pdf-lib','@mermaid-js/mermaid-base','@mermaid-js/diagram-flowchart']},
   server: {watch:{ignored:['**/tmp/**','**/experiments/**']}},
   resolve: {
     // The package exposes a DOM decoder under the generic browser condition
@@ -39,7 +29,7 @@ export default defineConfig(({ mode }) => ({
     },
   },
   worker: {
-    // JSON uses the unmodified Tiny IIFE via importScripts. Vite also inlines
+    // JSON uses the v13 modules in a classic IIFE worker. Vite also inlines
     // converter imports into its worker bundle; mixed-WASM regression covers it.
     format: 'iife' as const,
     rolldownOptions: {output:{postBanner:processingBanner}},

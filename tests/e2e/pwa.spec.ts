@@ -110,24 +110,20 @@ test('PWA manifestとService Workerは静的アセットだけを扱う', async 
     await page.getByRole('link', { name: 'ライセンス', exact: true }).click();
     const popup=await popupPromise;
     await expect(popup.getByRole('heading', { name: '第三者ライセンス' })).toBeVisible();
-    await popup.getByRole('link',{name:'Tiny 12.3.0 内包物のライセンス・由来・変更',exact:true}).click();
-    await expect(popup.getByRole('heading',{name:'Tiny内包物の第三者ライセンス原文',exact:true})).toBeVisible();
-    await expect(popup.getByText(/DOMPurifyはApache-2.0を選択/)).toBeVisible();
-    const entry=popup.locator('li').filter({has:popup.getByText('dompurify 3.4.17',{exact:true})});
-    await expect(entry.getByRole('link',{name:'LICENSE-MPL',exact:true})).toBeVisible();
-    await expect(popup.locator('li').filter({has:popup.getByText('@babel/helpers 7.29.10',{exact:true})}).getByRole('link',{name:'LICENSE',exact:true})).toBeVisible();
+    await expect(popup.getByText('@mermaid-js/core 13.0.0',{exact:true})).toBeVisible();
+    await expect(popup.getByRole('link',{name:'THIRD_PARTY_NOTICES',exact:true})).toBeVisible();
     const verified=await popup.evaluate(async()=>{
-      const manifest=await(await fetch('./manifest.json')).json();
-      const items=[...manifest.items,manifest.sourceNotices,manifest.generatorReference,...manifest.patches];
-      for(const item of items){
+      const inventory=await(await fetch('./inventory.json')).json();
+      const modules=inventory.packages.filter((pkg:{name:string})=>pkg.name.startsWith('@mermaid-js/'));
+      if(inventory.embeddedTiny||modules.length!==4)return false;
+      for(const pkg of modules)for(const item of pkg.originals){
         const response=await fetch(item.path);if(!response.ok)return false;
         const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',await response.arrayBuffer()))].map(b=>b.toString(16).padStart(2,'0')).join('');
         if(hash!==item.sha256)return false;
       }
-      return manifest.items.length===69;
+      return true;
     });
     expect(verified).toBe(true);
-    await popup.goBack();
     const pdfLib=popup.locator('li').filter({has:popup.getByText('pdf-lib 1.17.1',{exact:true})});
     await expect(pdfLib.getByRole('link',{name:'INTERNAL-NOTICES.txt',exact:true})).toBeVisible();
     await expect(pdfLib.getByRole('link',{name:'APACHE-2.0.txt',exact:true})).toBeVisible();

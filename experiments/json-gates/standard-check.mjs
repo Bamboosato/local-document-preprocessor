@@ -27,9 +27,9 @@ try{
       await check('SM-01','real JSON generation, Worker validation, SVG labels/edges, UI toggle',async()=>{
         await page.locator('#standard-input').fill('{"value":9007199254740993,"text":"<img src=x onerror=alert(1)>","emoji":"😀"}');await page.locator('#standard-convert').click();
         await page.waitForFunction(()=>standard.view.state().status==='rendered');
-        const result=await page.evaluate(()=>{const expected=standard.make(document.querySelector('#standard-input').value);const paths=[...document.querySelectorAll('#standard-diagram .flowchart-link')];return {labels:[...document.querySelectorAll('#standard-diagram .node .label')].map(n=>n.textContent),expected:expected.labels,edges:paths.length,parents:expected.graph.parents.every((parent,i)=>parent<0||paths.some(p=>p.getAttribute('data-id')?.startsWith(`L_n${parent}_n${i}_`))),source:standard.view.source()===expected.code,output:standard.view.output()===expected.markdown};});
+        const result=await page.evaluate(()=>{const expected=standard.make(document.querySelector('#standard-input').value);const paths=[...document.querySelectorAll('#standard-diagram .flowchart-link')];return {labels:[...document.querySelectorAll('#standard-diagram .node text')].map(n=>n.textContent),expected:expected.labels,edges:paths.length,parents:expected.graph.parents.every((parent,i)=>parent<0||paths.some(p=>p.getAttribute('data-id')?.startsWith(`L_n${parent}_n${i}_`))),source:standard.view.source()===expected.code,output:standard.view.output()===expected.markdown};});
         assert.deepEqual(result.labels,result.expected);assert.equal(result.edges,result.labels.length-1);assert.ok(result.parents&&result.source&&result.output);
-        assert.equal(await page.evaluate(()=>Boolean(document.querySelector('#standard-diagram svg style'))&&getComputedStyle(document.querySelector('#standard-diagram .node rect')).fill!=='rgb(0, 0, 0)'),true);
+        assert.equal(await page.evaluate(()=>(()=>{const svg=document.querySelector('#standard-diagram svg'),rect=svg.querySelector('.node rect'),css=getComputedStyle(rect);return svg.dataset.mermaidVersion==='13.0.0'&&Boolean(svg.style.getPropertyValue('--_mb'))&&css.fill!=='rgb(0, 0, 0)'&&css.fill!=='none'&&css.stroke!=='none';})()),true);
         await page.locator('#standard-show-source').click();assert.ok(await page.locator('#standard-source').isVisible());assert.equal(await page.locator('#standard-source').getAttribute('readonly'),'');await page.locator('#standard-show-diagram').click();
       });
       await check('SM-02','UTF8 limit +/-1 and oversized output retention without calling render',async()=>{
@@ -75,7 +75,7 @@ try{
         const result=await page.evaluate(async()=>{
           const item=standard.make(JSON.stringify(Array.from({length:199},(_,i)=>i)));await standard.view.show(item);
           const paths=[...document.querySelectorAll('#standard-diagram .flowchart-link')];
-          const normal=standard.view.state().status==='rendered'&&document.querySelectorAll('#standard-diagram .node').length===200&&[...document.querySelectorAll('#standard-diagram .node .label')].every((n,i)=>n.textContent===item.labels[i])&&paths.length===199&&item.graph.parents.every((parent,i)=>parent<0||paths.some(p=>p.getAttribute('data-id')?.startsWith(`L_n${parent}_n${i}_`)));
+          const normal=standard.view.state().status==='rendered'&&document.querySelectorAll('#standard-diagram .node').length===200&&document.querySelectorAll('#standard-diagram .node text').length===item.labels.length&&[...document.querySelectorAll('#standard-diagram .node text')].every((n,i)=>n.textContent===item.labels[i])&&paths.length===199&&item.graph.parents.every((parent,i)=>parent<0||paths.some(p=>p.getAttribute('data-id')?.startsWith(`L_n${parent}_n${i}_`)));
           const large=standard.make(JSON.stringify(Array.from({length:180},()=> '漢'.repeat(70))));await standard.view.show(large);
           return {normal,large:standard.view.state().status==='large',output:standard.view.output()===large.markdown};
         });assert.ok(result.normal&&result.large&&result.output);
@@ -84,19 +84,21 @@ try{
         const clean=await page.evaluate(async()=>localStorage.length===0&&sessionStorage.length===0&&(await indexedDB.databases()).length===0&&(await caches.keys()).length===0);assert.equal(clean,true);
         await page.reload();await page.waitForFunction(()=>Boolean(window.standard));assert.equal(await page.evaluate(()=>standard.view.state().status==='empty'&&standard.view.source()===undefined&&document.querySelector('#standard-input').value===''),true);assert.equal(external.length,0);assert.equal(pageErrors.length,0);
       });
-      await check('SM-08','real Tiny asset request failure preserves source; explicit retry reloads library',async()=>{
+      await check('SM-08','real modular v13 asset request failure preserves source; explicit same-document retry reloads library',async()=>{
         const isolated=await browser.newContext();const fresh=await isolated.newPage();
         try{
-          const asset='**/assets/mermaid.tiny-*.js';let blocked=0;
-          await fresh.route(asset,route=>{blocked++;return route.abort();});
+          // Vite emits both lazy @mermaid-js base and flowchart modules as dist-*.js.
+          const asset='**/assets/dist-*.js';const blocked=new Set();
+          await fresh.route(asset,route=>{blocked.add(route.request().url());return route.abort();});
           await fresh.goto('http://127.0.0.1:4194/standard.html');await fresh.waitForFunction(()=>Boolean(window.standard));
           const result=await fresh.evaluate(async()=>{await standard.view.show(standard.make('{"case":1}'));return {status:standard.view.state().status,allowed:standard.view.output()!==undefined};});
-          assert.equal(blocked,1);assert.equal(result.status,'error');assert.equal(result.allowed,true);
-          // Tiny is a classic script with explicit failed-load cleanup. Exercise
-          // the actual retry control without masking the failure with a reload.
+          assert.equal(blocked.size,2);assert.equal(result.status,'error');assert.equal(result.allowed,true);
+          assert.equal(await fresh.evaluate(()=>standard.view.source()===standard.make('{"case":1}').code&&standard.view.output()===standard.make('{"case":1}').markdown),true);
+          // Exercise actual dynamic imports through the retry control without a reload.
+          // Both the verified source and output must survive the transient failure.
           await fresh.unroute(asset);await fresh.locator('#standard-retry').click();
           await fresh.waitForFunction(()=>standard.view.state().status==='rendered');
-          assert.equal(await fresh.evaluate(()=>standard.view.output()!==undefined),true);
+          assert.equal(await fresh.evaluate(()=>standard.view.source()===standard.make('{"case":1}').code&&standard.view.output()===standard.make('{"case":1}').markdown&&document.querySelector('#standard-diagram svg')?.dataset.mermaidVersion==='13.0.0'),true);
         }finally{await isolated.close();}
       });
       await writeFile(cwd+'evidence/standard-'+target+'.json',JSON.stringify({browser:target,version:browser.version(),checks,externalRequests:external.length,pageErrors:pageErrors.length,scope:'headless synthetic fixtures; not device or installed PWA proof'},null,2));

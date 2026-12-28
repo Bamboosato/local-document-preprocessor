@@ -29,10 +29,17 @@ test('SR-10 UI-26 display-only failure keeps verified exports and explicit retry
   }finally{await context.close();}
 });
 
-test('SR-11 UI-26 validation asset failure blocks output, preserves another result and only explicit reconversion recovers',async({browser})=>{
+test('SR-11 UI-26 validation failure blocks output, preserves another result and only explicit reconversion recovers',async({browser})=>{
   const context=await browser.newContext({serviceWorkers:'block'}),page=await context.newPage();let blocked=true,faults=0;
   try{
-    await context.route('**/assets/mermaid.tiny-*.js',async route=>{if(blocked){faults++;await route.abort('failed');}else await route.continue();});
+    // v13 validation is bundled into the worker, not a separately fetched Tiny script.
+    // Inject an explicit validation error only for Mermaid conversion; do not bypass actual validation on retry.
+    await context.route('**/assets/json.worker-*.js',async route=>{
+      if(!blocked){await route.continue();return;}
+      faults++;
+      const response=await route.fetch(),body=await response.text();
+      await route.fulfill({response,body:body+'\nconst original=self.onmessage;let pending=true;self.onmessage=e=>{if(pending&&e.data.operation==="convert"&&e.data.settings.style==="mermaid"){pending=false;self.postMessage({...e.data,buffer:undefined,error:"initializationFailed"});return;}original(e);};'});
+    });
     await page.goto('/');await page.locator('input[type=file]').setInputFiles([json('A.json','{"case":"PRESERVED_A"}'),json('B.json','{"case":"RECOVERED_B"}')]);
     await expect(page.getByText('構造確認中',{exact:true})).toHaveCount(0);
     await row(page,'B.json').getByRole('button',{name:'変更',exact:true}).click();await confirm(page,true);

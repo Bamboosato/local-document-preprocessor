@@ -1,4 +1,4 @@
-import {loadTiny} from './tinyLoader.mjs';
+import {loadMermaid} from './mermaidLoader.mjs';
 export const DISPLAY_LIMIT_BYTES=50*1024;
 export const utf8Bytes=code=>new TextEncoder().encode(code).length;
 let sequence=0,tail=Promise.resolve();
@@ -25,10 +25,9 @@ export function sanitizeStandardSvg(svg){
 export function renderStandard(code){
   if(utf8Bytes(code)>DISPLAY_LIMIT_BYTES)return Promise.reject(new Error('display-limit'));
   const task=tail.then(async()=>{
-    const mermaid=await loadTiny(),host=document.createElement('div');
-    host.className='render-staging';document.body.append(host);
-    try {const result=await mermaid.render('standard-'+(++sequence),code,host);return sanitizeStandardSvg(result.svg);}
-    finally{host.remove();}
+    const mermaid=await loadMermaid();
+    const result=await mermaid.render('standard-'+(++sequence),code);
+    return sanitizeStandardSvg(result.svg);
   });
   tail=task.catch(()=>{});return task;
 }
