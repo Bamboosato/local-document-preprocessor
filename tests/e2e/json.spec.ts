@@ -25,6 +25,21 @@ test('JC-03 JSON Mermaid uses standard SVG under product CSP; source/plain text 
   await page.getByRole('button',{name:'Mermaidソース',exact:true}).click();await expect(page.locator('.json-source')).toContainText('flowchart TD');await page.getByRole('tab',{name:'plain text',exact:true}).click();await expect(page.locator('.plain-preview')).toContainText('flowchart TD');expect(errors).toHaveLength(0);
 });
 
+test('JC-03 JSON Mermaid entity-like source is reversible in visible SVG, copy and download',async({page})=>{
+  const input='日本語 #96; #quot; #35; #amp; #x3c; <svg> &';
+  await page.addInitScript(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async(value:string)=>{(window as Window & {copiedFixture?:string}).copiedFixture=value;}}});});
+  await page.goto('/');await page.locator('input[type=file]').setInputFiles(json('entities.json',JSON.stringify({data:input})));await confirm(page,'mermaid');await convert(page);
+  const label=await page.locator('.json-svg .node text').filter({hasText:'string'}).textContent();
+  expect(label).not.toBeNull();expect(JSON.parse(label!.split('｜').at(-1)!)).toBe(input);
+  await expect(page.locator('.json-svg script,.json-svg foreignObject,.json-svg image')).toHaveCount(0);
+  await page.getByRole('button',{name:'Mermaidソース',exact:true}).click();
+  const source=await page.locator('.json-source').textContent();expect(source).toContain('\\u002396;');
+  await page.getByRole('button',{name:'Markdown をコピー',exact:true}).click();
+  expect(await page.evaluate(()=>(window as Window & {copiedFixture?:string}).copiedFixture)).toContain(source!);
+  const download=page.waitForEvent('download');await page.getByRole('button',{name:'Markdown をダウンロード',exact:true}).click();
+  expect(Buffer.concat(await (await (await download).createReadStream())!.toArray()).toString('utf8')).toContain(source!);
+});
+
 test('JSON Mermaid layout keeps the top-down default and renders siblings vertically in left-to-right mode', async ({page}) => {
   await page.goto('/');
   await page.locator('input[type=file]').setInputFiles(json('layout.json','{"a":1,"b":2,"c":3}'));

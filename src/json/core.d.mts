@@ -8,6 +8,7 @@ export function parseText(text:string):JsonModel;
 export function children(node:JsonNode):{key:string;node:JsonNode}[];
 export function resolve(model:JsonModel,pointer:string):JsonNode;
 export function literal(value:unknown):string;
+export function diagramLiteral(value:string):string;
 export function encodeSegment(value:string):string;
 export function valueText(model:JsonModel,node:JsonNode):string;
 export function generate(model:JsonModel,pointer?:string,style?:string,fileName?:string,diagramDirection?:'TD'|'LR',arraySelection?:import('./contracts').JsonArraySelection):GeneratedJson;

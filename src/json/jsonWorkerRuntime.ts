@@ -3,7 +3,7 @@ import type {ConversionErrorCode} from '../converter/contracts';
 import {browseJson,convertJson} from './pipeline';
 import type {JsonRequest} from './contracts';
 import {targetPage,suitability} from './targetUi';
-import {loadTiny} from './tinyLoader.mjs';
+import {loadMermaid} from './mermaidLoader.mjs';
 const inputErrors: ReadonlyMap<string, ConversionErrorCode> = new Map([
   ['encoding', 'jsonEncoding'],
   ['syntax', 'jsonSyntax'],
@@ -27,7 +27,7 @@ export const handleJsonRequest=async({data:request}:{data:JsonRequest})=>{
     else if(request.operation==='target'&&request.view)payload=targetPage(model,request.settings,request.view,request.reveal);
     else if(request.operation==='convert')payload=await convertJson(model,request.settings,request.fileName,async code=>{
       let mermaid;
-      try{mermaid=await loadTiny();}catch{throw {code:'initialization'};}
+      try{mermaid=await loadMermaid();}catch{throw {code:'initialization'};}
       try{
         await mermaid.parse(code);
       }catch{throw {code:'verification'};}

@@ -135,7 +135,7 @@ export const diagramLiteral = value => '"'+Array.from(value,ch=>{
   // Avoid a renderer treating JSON's backslash-n as a layout line break.
   // Escaping the original codepoint (not an already serialized escape) keeps
   // JSON.parse(labelLiteral) exactly equal to the original string.
-  if(cp<32||/[ <>&{}'"\\]/u.test(ch)||[0x2028,0x2029,0xfffe,0xffff].includes(cp))return '\\u'+cp.toString(16).padStart(4,'0');
+  if(cp<32||/[# <>&{}'"\\]/u.test(ch)||[0x2028,0x2029,0xfffe,0xffff].includes(cp))return '\\u'+cp.toString(16).padStart(4,'0');
   return ch;
 }).join('')+'"';
 export function generate(model, pointer = '', style = 'items', fileName = 'fixture.json', diagramDirection = 'TD', arraySelection) {

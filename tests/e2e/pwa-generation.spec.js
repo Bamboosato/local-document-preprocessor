@@ -11,14 +11,14 @@ let temporary,server,base,current='A',blocked='',blockedHits=0,legacy=false,buil
 let updateInstallHold;
 let updateRequests;
 const updateNotice='変換結果があれば保存し、アプリを開きなおしてください。';
-const updateNoticeForA=process.env.PWA_MIGRATION_OLD_DIST?/更新の準備ができました/:updateNotice;
+const updateNoticeForA=updateNotice;
 const root=process.cwd();
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 test.beforeAll(async()=>{
   test.setTimeout(120000);
   temporary=await mkdtemp(join(tmpdir(),'ldp-pwa-browser-'));
   for(const version of ['A','B']){
-    // Optional fixed previous-product build exercises Tiny 12.2 or normal Mermaid -> Tiny.
+    // Optional fixed previous-product build exercises Tiny 12.3.0 -> v13.
     // Default CI still exercises two different builds of the current product.
     if(version==='A'&&process.env.PWA_MIGRATION_OLD_DIST){
       const dist=resolve(process.env.PWA_MIGRATION_OLD_DIST);
@@ -27,10 +27,9 @@ test.beforeAll(async()=>{
       builds.A={dist,manifest:JSON.parse(await readFile(join(dist,'pwa-manifest.json'),'utf8'))};
       const inventory=JSON.parse(await readFile(join(dist,'licenses/inventory.json'),'utf8'));
       const oldTiny=builds.A.manifest.assets.find(asset=>/\/mermaid\.tiny-.*\.js$/.test(asset.url));
-      if(oldTiny){
-        const expected='ea0cdf04eb31907eb20d956a34fe300095365c876887b54ffa29f1f847f56d00';
-        if(inventory.embeddedTiny?.version!=='12.2.0'||oldTiny.sha256!==expected||digest(await readFile(join(dist,oldTiny.url.slice(1))))!==expected)throw Error('old Tiny fixture identity mismatch');
-      }else if(!builds.A.manifest.assets.some(asset=>asset.url.includes('mermaid.core-'))||!inventory.packages.some(pkg=>pkg.name==='mermaid'&&pkg.version==='12.2.0'))throw Error('old fixture is not an identified previous product');
+      const expected='c41f5236091b83f524c4940f97a16b2b14a76f21ff84aea4fd6b66421d8a2a9a';
+      if(!oldTiny||inventory.embeddedTiny?.version!=='12.3.0'||oldTiny.sha256!==expected||digest(await readFile(join(dist,oldTiny.url.slice(1))))!==expected)throw Error('old Tiny 12.3 fixture identity mismatch');
+      for(const asset of builds.A.manifest.assets){const bytes=await readFile(join(dist,decodeURIComponent(asset.url.slice(1))));if(bytes.length!==asset.bytes||digest(bytes)!==asset.sha256)throw Error('old generation asset mismatch');}
       continue;
     }
     const project=join(temporary,version);await mkdir(project);
@@ -134,15 +133,21 @@ test('PG-01 actual A/B builds wait for every old tab; old lazy worker and offlin
     const b=await context.newPage();await b.goto(base);await expect(b.getByRole('heading',{name:'PWA fixture B',exact:true})).toBeVisible();
     const caches=await b.evaluate(()=>window.caches.keys());expect(caches).toEqual(['ldp-static-'+builds.B.manifest.id]);
     await context.setOffline(true);await b.reload();await convert(b,'B.json','OFFLINE_B','mermaid');await expect(b.locator('.json-svg svg')).toBeVisible();
+    await convert(b,'B-table.json','OFFLINE_TABLE_B');
     // The newly activated generation must carry matching originals, not just a working renderer.
     const notices=await b.evaluate(async()=>{
-      const manifest=await(await fetch('/licenses/mermaid-tiny/manifest.json')).json();
-      for(const item of [...manifest.items,manifest.sourceNotices,manifest.generatorReference,...manifest.patches]){
-        const response=await fetch(item.path);if(!response.ok)return false;
-        const digest=[...new Uint8Array(await crypto.subtle.digest('SHA-256',await response.arrayBuffer()))].map(b=>b.toString(16).padStart(2,'0')).join('');
-        if(digest!==item.sha256)return false;
+      const inventory=await(await fetch('/licenses/inventory.json')).json();
+      const manifest=await(await fetch('/pwa-manifest.json')).json();
+      if(inventory.embeddedTiny||manifest.assets.some(item=>/mermaid(?:\.tiny|-tiny)|\/elkjs/i.test(item.url)))return false;
+      const modules=inventory.packages.filter(p=>p.name.startsWith('@mermaid-js/'));
+      if(modules.length!==4||modules.some(p=>p.version!=='13.0.0'))return false;
+      for(const item of modules.flatMap(p=>p.originals)){
+        const response=await fetch('/licenses/'+item.path);if(!response.ok)return false;
+        const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',await response.arrayBuffer()))].map(b=>b.toString(16).padStart(2,'0')).join('');
+        if(hash!==item.sha256)return false;
       }
-      return manifest.items.length===69;
+      const cache=await caches.open('ldp-static-'+manifest.id);
+      return !(await cache.keys()).some(req=>/mermaid(?:\.tiny|-tiny)|\/elkjs/i.test(req.url));
     });expect(notices).toBe(true);
     await b.locator('input[type=file]').setInputFiles([{name:'offline.pdf',mimeType:'application/pdf',buffer:await readFile(resolve(root,'tests/fixtures/pdf/normal-machine-readable.pdf'))},{name:'offline.csv',mimeType:'text/csv',buffer:Buffer.from('name,value\nOFFLINE_CSV,2\n')}]);
     await expect(b.getByText('構造確認中',{exact:true})).toHaveCount(0);await b.getByRole('button',{name:'2 ファイルを変換',exact:true}).click();await expect(b.locator('.result-card')).toHaveCount(2);await expect(b.locator('.result-card').filter({has:b.getByRole('heading',{name:'offline.csv',exact:true})})).toContainText('OFFLINE_CSV');

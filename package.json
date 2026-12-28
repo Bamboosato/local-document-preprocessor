@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "build:mcp": "tsc -b && vite build --mode local-mcp && node scripts/copy-third-party-licenses.mjs --local-mcp",
+    "build:mcp": "tsc -b && vite build --mode local-mcp && node scripts/copy-third-party-licenses.mjs --local-mcp && node scripts/mermaid-modules.mjs --local-mcp",
     "postbuild": "node scripts/copy-third-party-licenses.mjs && node scripts/build-pwa-manifest.mjs",
     "preview": "vite preview",
     "test": "npm run test:unit",
@@ -19,16 +19,18 @@
     "fixtures:pdf": "node scripts/generate-pdf-fixtures.mjs",
     "check:dist": "node scripts/check-dist.mjs",
     "check:docs": "node scripts/check-docs.mjs",
-    "check": "npm run test:unit && npm run test:pwa && npm run test:tiny && npm run test:licenses && npm run build && npm run check:dist",
+    "check": "npm run test:unit && npm run test:pwa && npm run test:tiny && npm run test:mermaid && npm run test:licenses && npm run build && npm run check:dist && npm run audit:mermaid",
     "test:licenses": "node --test --test-concurrency=1 scripts/pako-materials.test.mjs scripts/internal-notices.test.mjs scripts/pdfium-notice-materials.test.mjs scripts/wasm-data-materials.test.mjs scripts/mm-origin-materials.test.mjs scripts/distribution-condition-materials.test.mjs",
     "test:tiny": "node --test scripts/tiny-materials.test.mjs",
-    "test:e2e:tiny-dev": "node scripts/test-tiny-dev.mjs",
-    "audit:tiny": "node scripts/audit-tiny-contributors.mjs"
+    "audit:mermaid": "node scripts/mermaid-modules.mjs",
+    "test:e2e:mermaid-dev": "node scripts/test-tiny-dev.mjs",
+    "test:mermaid": "node --test scripts/mermaid-modules.test.mjs"
   },
   "dependencies": {
     "@embedpdf/pdfium": "2.14.4",
     "@firecrawl/anydoc-wasm": "0.1.7",
-    "@mermaid-js/tiny": "12.3.0",
+    "@mermaid-js/diagram-flowchart": "13.0.0",
+    "@mermaid-js/mermaid-base": "13.0.0",
     "defuddle": "0.19.13",
     "fflate": "0.8.3",
     "html-encoding-sniffer": "4.0.0",

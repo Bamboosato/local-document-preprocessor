@@ -114,7 +114,7 @@ E2E は文書だけなら未実施、PWA / UI / 品質変更なら対象ケー�
 ## ライセンスと公式仕様
 
 anydoc、`@embedpdf/pdfium` の JS wrapper、fflate、pdf-lib は MIT License です。同梱 PDFium WASM は Apache-2.0 です。
-production build には `dist/licenses/` として本番npm依存の原文を同梱し、画面の「第三者ライセンス」から別タブで閲覧できます。標準MermaidのJSON図でもEPL-2.0のELKを利用します。WASMの内包物や対応ソースを含む配布条件の調査状況は[照合報告](docs/distribution-license-review.md)を参照してください。
+production build には `dist/licenses/` として本番npm依存の原文を同梱し、画面の「第三者ライセンス」から別タブで閲覧できます。製品のJSON図では互換性を検証したMermaid v13の基本モジュール・flowchartのみを利用し、ELK・HTMLラベル・数式プラグインは同梱しません。移行内容と検証範囲は[Mermaid v13移行記録](docs/mermaid-v13-migration.md)を参照してください。WASMの内包物や対応ソースを含む配布条件の調査状況は[照合報告](docs/distribution-license-review.md)を参照してください。
 
 - [firecrawl/anydoc](https://github.com/firecrawl/anydoc)
 - [WASM API](https://github.com/firecrawl/anydoc/blob/main/wasm/README.md)

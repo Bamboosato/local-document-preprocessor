@@ -3,7 +3,7 @@ import {copyMmOriginMaterials} from './mm-origin-materials.mjs';
 import { copyFile, mkdir,readFile,readdir,writeFile } from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import {copyTinyMaterials} from './tiny-materials.mjs';
+import {verifyMermaidModules} from './mermaid-modules.mjs';
 import {verifyPakoMaterials} from './pako-materials.mjs';
 import {verifyInternalNotices} from './internal-notices.mjs';
 import {copyWasmDataMaterials} from './wasm-data-materials.mjs';
@@ -36,13 +36,14 @@ console.log(
 // Conservative source-package inventory, not a linked WASM SBOM.
 const lock=JSON.parse(await readFile(new URL('package-lock.json',projectRoot),'utf8'));
 const packages=[];
+const mermaidModules=await verifyMermaidModules();
 const pako=await verifyPakoMaterials();
 const internal=await verifyInternalNotices();
 for(const [path,meta] of Object.entries(lock.packages)){
   if(!path||meta.dev)continue;
   const dir=new URL(path+'/',projectRoot),pkg=JSON.parse(await readFile(new URL('package.json',dir),'utf8'));
   if(pkg.version!==meta.version)throw new Error('production-license-version-mismatch');
-  const names=(await readdir(dir,{withFileTypes:true})).filter(e=>e.isFile()&&/^(licen[sc]e|copying|notice|copyright)([._-]|$)/i.test(e.name)&&!/\.(?:[cm]?js|ts)$/i.test(e.name)).map(e=>e.name);
+  const names=(await readdir(dir,{withFileTypes:true})).filter(e=>e.isFile()&&/^(licen[sc]e|copying|notice|copyright|third_party_notices)([._-]|$)/i.test(e.name)&&!/\.(?:[cm]?js|ts)$/i.test(e.name)).map(e=>e.name);
   if(!names.length||!meta.integrity||!meta.resolved)throw new Error('production-license-missing');
   const originals=[];
   for(const name of names){const bytes=await readFile(new URL(name,dir));const relative=`dependencies/${pkg.name.replaceAll('/','__')}@${pkg.version}/${name}`;const target=new URL(relative,outputDirectory);await mkdir(new URL('.',target),{recursive:true});await writeFile(target,bytes);originals.push({path:relative,sha256:createHash('sha256').update(bytes).digest('hex')});}
@@ -88,12 +89,11 @@ for(const spec of candidateSpecs){
   }
   wasmCandidates.push({name:spec.name,version:spec.version,declaredLicense:pkg.declaredLicense,originals});
 }
-const embeddedTiny=await copyTinyMaterials(outputDirectory);
 const conditionPreparation=await copyDistributionConditionMaterials(outputDirectory);
 const mmFontOrigin=await copyMmOriginMaterials(outputDirectory);
 const confirmedWasmData=await copyWasmDataMaterials(outputDirectory);
 const pdfiumNoticeCandidates=await copyPdfiumNoticeMaterials(outputDirectory);
-await writeFile(new URL('inventory.json',outputDirectory),JSON.stringify({scope:'all root production npm packages; not linked WASM SBOM or distribution approval',packages,wasmCandidates,embeddedTiny,pdfiumNoticeCandidates,confirmedWasmData,mmFontOrigin,conditionPreparation},null,2));
+await writeFile(new URL('inventory.json',outputDirectory),JSON.stringify({scope:'all root production npm packages; not linked WASM SBOM or distribution approval',packages,wasmCandidates,mermaidModules,pdfiumNoticeCandidates,confirmedWasmData,mmFontOrigin,conditionPreparation},null,2));
 const escapeHtml=value=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const links=packages.map(pkg=>`<li><strong>${escapeHtml(pkg.name)} ${escapeHtml(pkg.version)}</strong> (${escapeHtml(pkg.license??'未記載')})${pkg.name==='dompurify'?' <span>選択したライセンス: Apache-2.0</span>':''} <ul>${pkg.originals.map(original=>`<li><a href="${original.path.split('/').map(segment=>encodeURIComponent(segment).replace(/%40/gi,'@')).join('/')}">${escapeHtml(original.path.split('/').at(-1))}</a>${original.role==='fixed-pdf-lib-cited-commits'?' <span>（固定参照commitの原文）</span>':original.role?.includes('unproven')?' <span>（参考候補・実借用版は未特定）</span>':''}</li>`).join('')}</ul></li>`).join('\n');
 const candidateLinks=wasmCandidates.map(pkg=>`<li><strong>${escapeHtml(pkg.name)} ${escapeHtml(pkg.version)}</strong> (${escapeHtml(pkg.declaredLicense)})<ul>${pkg.originals.map(original=>`<li><a href="${original.path.split('/').map(segment=>encodeURIComponent(segment).replace(/%40/gi,'@')).join('/')}">${escapeHtml(original.path.split('/').at(-1))}</a>${original.role==='fixed-pdf-lib-cited-commits'?' <span>（固定参照commitの原文）</span>':original.role?.includes('unproven')?' <span>（参考候補・実借用版は未特定）</span>':''}</li>`).join('')}</ul></li>`).join('\n');
@@ -115,11 +115,9 @@ await writeFile(new URL('index.html',outputDirectory),`<!doctype html>
   <h3>アプリが使用するパッケージ</h3>
   <p>pakoはMITとZlibの両条件を適用し、移植元・権利表示・変更説明も提供しています。</p>
   <p>pdf-libはMIT原文に加え、移植・借用箇所の権利表示とApache-2.0原文を掲載しています。base64とPDF.jsの原文には参考資料であることを示しています。</p>
-  <p>アプリ配信時のJavaScriptは結合・最適化・圧縮しています。Tinyの公開JavaScriptは無改変で掲載しています。</p>
+  <p>アプリ配信時のJavaScriptは結合・最適化・圧縮しています。Mermaid v13の基本・構造図モジュールも結合・最適化・圧縮し、各パッケージの原文と第三者権利表示を掲載しています。</p>
   <p><a href="inventory.json">機械可読の一覧</a></p>
   <ul>${links}</ul>
-  <h3>Tinyに含まれる第三者の原文・権利表示</h3>
-  <p><a href="mermaid-tiny/index.html">Tiny ${escapeHtml(embeddedTiny.version)} 内包物のライセンス・由来・変更</a></p>
   <h3>WASM内のデータと権利表示</h3>
   <p>配信ファイルとのデータの一致を確認できた範囲の権利表示です。PDFiumのフォント原文に記載されたBSD系条件は<a href="PDFium-LICENSE.txt">PDFiumの原文</a>で確認できます。</p>
   <ul>${dataLinks}</ul>
