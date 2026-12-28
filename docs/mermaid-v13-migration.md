@@ -18,3 +18,9 @@ JSON→Mermaidのソースは引き続きWorkerで実パーサーによる検証
 - Chromium（クラウドの合成入力、実機ではない）で全E2E 42成功、1件opt-inをskip、更新失敗の再試行PG-02のみ通しで30秒timeout。旧Tiny 12.3.0実ビルドをA、新候補をBにしたPG-01/02再試行は2成功。開発モードのWorker/CSP図も1成功。実機Safari・インストール済み本番プロファイル・本番配布は未検証。
 - npm clean install、既存の単体・型・ビルド・配布・PWA検査、Mermaidモジュールの新しい検査を行う。現行配布の4モジュールのバージョン・npm integrity・MIT原文・coreの第三者通知を一覧と実資産で照合する。旧Tiny/ELK/DOMPurifyの依存と既知資産マーカーを拒否する。任意のバイト列から任意の内包物を識別する法的な完全性証明ではない。
 - 実験用JSONの監査およびLocal MCP SDKの監査は別に行う。製品監査のWeb抽出系の別問題はこの移行の合否とは区別し、未解消の監査がある場合は公開しない。
+
+## Web抽出の限定的な依存修正
+
+linkedom 0.18.15 → htmlparser2 10.1.0 → domutils 3.2.2 の経路の高リスク指摘（4件に伝播）を解消する。htmlparser2 は domutils ^3.2.2 を指定する一方、脆弱性は4.0.2以下に該当する。`htmlparser2@10.1.0` 配下のみ4.1.2に固定し、既に同版を利用するcss-select経路へ重複排除する。依存ロックの他の版は変更せず、旧専用domutils、dom-serializer、entitiesのエントリのみ削除。監査例外ではない。
+
+範囲外の暫定固定なので、上流が修正版domutilsを公式の互換範囲として採用した時点でoverrideを削除し、clean install、Web抽出の回帰、両監査を再実行する。実ハンドラーの合成HTTPS入力（ネットワークなし）でUTF-8日本語/メタデータ/相対リンク、不正HTML、Windows-1252、深さ40・幅80、クエリ選択、空・不正Content-Type・1MiB超過を確認する。任意の実サイトや一般互換性の保証ではない。
